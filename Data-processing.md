@@ -2,7 +2,7 @@ Using the GenErode pipeline: https://github.com/NBISweden/GenErode \
 Using GenErode rules numbering
 
 ### 0.2 Repeat identification
-Repeat prediction and repeat masking of the reference genome
+#### Repeat prediction and repeat masking of the reference genome
 
 Build repeat database:
 ```
