@@ -45,7 +45,7 @@ Summarize all fastqc results for all samples:
 ```
 multiqc -f {params.indir} -o {params.outdir}
 ```
-Remove adapters from samples and quality trim (phred 15), NextSeq and NovaSeq samples are automatically detected and poly-G tails are removed, Minimum read length specified in config file (30bp):
+Remove adapters from samples and quality trim (phred 15). NextSeq and NovaSeq samples are automatically detected and poly-G tails are removed. Minimum read length specified in config file (30bp):
 ```
 fastp -i {input.R1} -I {input.R2} -p -c -o {output.R1_trimmed} -O {output.R2_trimmed} \
         -h {output.html} -j {output.json} -R '{params.report}' -w {threads} -l {params.readlength}
@@ -70,7 +70,7 @@ FULLSAMPLENAME = "{}_{}_{}".format(wildcards.sample, wildcards.index, wildcards.
             """.format(FULLSAMPLENAME=FULLSAMPLENAME, **mod_rg_dict[FULLSAMPLENAME]))
 ```
 
-Map trimmed reads from samples to reference using BWA mem for long Illumina reads, Shorter split hits are marked as secondary for Picard, Sort BAM file:
+Map trimmed reads from samples to reference using BWA mem for long Illumina reads. Shorter split hits are marked as secondary for Picard. Sort BAM file:
 ```
 bwa mem -M -t {threads} -R $(cat {input.rg}) {input.ref} {input.fastq_mod_R1} {input.fastq_mod_R2} | \
         samtools sort -@ {threads} - > {output.bam} 
@@ -98,7 +98,7 @@ Mark duplicates in samples:
 ```
 picard MarkDuplicates -Xmx${{mem}}g INPUT={input.merged} OUTPUT={output.rmdup} METRICS_FILE={output.metrix}
 ```
-Index, Basic and detailed stats, Summarize all stats:
+Index, basic and detailed stats, summarize all stats:
 ```
 samtools index {input.bam} {output.index}
 samtools flagstat {input.bam} > {output.stats}
@@ -113,18 +113,18 @@ Realign indels to improve alignments to reference and reduce the amount of false
 ```
 java -jar -Xmx${{mem}}g /usr/GenomeAnalysisTK.jar -T IndelRealigner -R {input.ref} -I {input.bam} -targetIntervals {input.target_list} -o {output.realigned}
 ```
-Index, Basic stats, Run FastQC on realigned BAM files, More detailed stats:
+Index, basic stats, run FastQC on realigned BAM files, more detailed stats:
 ```
 samtools index {input.bam} {output.index} 
 samtools flagstat {input.bam} > {output.stats}
 fastqc -o {params.dir} -t {threads} --extract {input.bam}
 qualimap bamqc -bam {input.bam} --java-mem-size=${{mem}}G -nt {threads} -outdir {params.outdir} -outformat html
 ```
-Get average genome-wide depth per BAM file, excluding repeats and filtering for high quality, Will be used to filter out sites outside the estimated depth thresholds, samtools depth to get depth per site, piped into awk to get average across all sites, piped into awk to calculate 0.5*average and 2*average depth (rounded to integer), Include sites with missing data/zero coverage:
+Get average genome-wide depth per BAM file, excluding repeats and filtering for high quality. Will be used to filter out sites outside the estimated depth thresholds. samtools depth to get depth per site, piped into awk to get average across all sites, piped into awk to calculate 0.5*average and 2*average depth (rounded to integer). Include sites with missing data/zero coverage:
 ```
-samtools depth -a -Q 30 -q 30 -b {input.no_rep_bed} {input.bam} > {output.tmp} 2> {log} &&
+samtools depth -a -Q 30 -q 30 -b {input.no_rep_bed} {input.bam} > {output.tmp} &&
             awk '{{sum+=$3}} END {{ print sum/NR }}' {output.tmp} | awk -v min={params.minDP} -v max={params.maxDP} \
-            '{{ printf "%.0f %.0f %.0f", $1, $1*min, $1*max }}' > {output.dp} 2>> {log}
+            '{{ printf "%.0f %.0f %.0f", $1, $1*min, $1*max }}' > {output.dp} 
 ```
 Summarize all stats and qualimap results from all BAM files:
 ```
