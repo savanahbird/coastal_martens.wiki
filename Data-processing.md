@@ -59,7 +59,7 @@ Summarize all fastqc results for all trimmed samples:
 multiqc -f {params.indir} -o {params.outdir}
 ```
 
-### 1. mapping
+### 2. mapping
 Mapping to reference genome
 
 Generate read group file:
