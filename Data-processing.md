@@ -1,4 +1,4 @@
-Using the GenErode pipeline: https://github.com/NBISweden/GenErode
+Using the GenErode pipeline: https://github.com/NBISweden/GenErode \
 Using GenErode rules numbering
 
 ### 0.2 Repeat identification
