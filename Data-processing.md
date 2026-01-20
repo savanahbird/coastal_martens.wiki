@@ -2,7 +2,7 @@ Using the GenErode pipeline: https://github.com/NBISweden/GenErode \
 Using GenErode rules numbering
 
 ### 0.2 Repeat identification
-#### Repeat prediction and repeat masking of the reference genome
+Repeat prediction and repeat masking of the reference genome
 
 Build repeat database:
 ```
@@ -35,7 +35,7 @@ bedtools subtract -a {input.ref_bed} -b {input.sorted_rep_bed} > {output.no_rep_
 ```
 
 ### 1. fastq processing
-#### Adapter removal and quality trimming
+Adapter removal and quality trimming
 
 Run fastqc on all samples:
 ```
@@ -60,7 +60,7 @@ multiqc -f {params.indir} -o {params.outdir}
 ```
 
 ### 1. mapping
-#### Mapping to reference genome
+Mapping to reference genome
 
 Generate read group file:
 ```
@@ -70,7 +70,7 @@ FULLSAMPLENAME = "{}_{}_{}".format(wildcards.sample, wildcards.index, wildcards.
             """.format(FULLSAMPLENAME=FULLSAMPLENAME, **mod_rg_dict[FULLSAMPLENAME]))
 ```
 
-Map trimmed reads from samples to reference using BWA mem for long Illumina reads, Shorter split hits are marked as secondary for Picard:
+Map trimmed reads from samples to reference using BWA mem for long Illumina reads, Shorter split hits are marked as secondary for Picard, Sort BAM file:
 ```
 bwa mem -M -t {threads} -R $(cat {input.rg}) {input.ref} {input.fastq_mod_R1} {input.fastq_mod_R2} | \
         samtools sort -@ {threads} - > {output.bam} 
@@ -84,13 +84,52 @@ Basic and detailed statistics on mapping output:
 samtools flagstat {input.bam} > {output.stats}
 qualimap bamqc -bam {input.bam} --java-mem-size=${{mem}}G -nt {threads} -outdir {params.outdir} -outformat html
 ```
-Summarize all stats results from all modern bam files after mapping:
+Summarize all stats results from all bam files after mapping:
 ```
 multiqc -f {params.indir} -o {params.outdir}
 ```
 
+### 3.1 BAM file processing
+Merge samples from different lanes per PCR/index, mark duplicates, merge bam files per sample, realign indels, calculate depth
 
+Note: BAM files already sorted at this point, and no need to merge because each sample just had 1 sequencing lane.
 
+Mark duplicates in samples:
+```
+picard MarkDuplicates -Xmx${{mem}}g INPUT={input.merged} OUTPUT={output.rmdup} METRICS_FILE={output.metrix}
+```
+Index, Basic and detailed stats, Summarize all stats:
+```
+samtools index {input.bam} {output.index}
+samtools flagstat {input.bam} > {output.stats}
+qualimap bamqc -bam {input.bam} --java-mem-size=${{mem}}G -nt {threads} -outdir {params.outdir} -outformat html
+multiqc -f {params.indir} -o {params.outdir}
+```
+Create a realignment target list to realign indels to improve alignments to reference and reduce the amount of false positive SNPs:
+```
+java -jar -Xmx${{mem}}g /usr/GenomeAnalysisTK.jar -T RealignerTargetCreator -R {input.ref} -I {input.bam} -o {output.target_list} -nt {threads}
+```
+Realign indels to improve alignments to reference and reduce the amount of false positive SNPs:
+```
+java -jar -Xmx${{mem}}g /usr/GenomeAnalysisTK.jar -T IndelRealigner -R {input.ref} -I {input.bam} -targetIntervals {input.target_list} -o {output.realigned}
+```
+Index, Basic stats, Run FastQC on realigned BAM files, More detailed stats:
+```
+samtools index {input.bam} {output.index} 
+samtools flagstat {input.bam} > {output.stats}
+fastqc -o {params.dir} -t {threads} --extract {input.bam}
+qualimap bamqc -bam {input.bam} --java-mem-size=${{mem}}G -nt {threads} -outdir {params.outdir} -outformat html
+```
+Get average genome-wide depth per BAM file, excluding repeats and filtering for high quality, Will be used to filter out sites outside the estimated depth thresholds, samtools depth to get depth per site, piped into awk to get average across all sites, piped into awk to calculate 0.5*average and 2*average depth (rounded to integer), Include sites with missing data/zero coverage:
+```
+samtools depth -a -Q 30 -q 30 -b {input.no_rep_bed} {input.bam} > {output.tmp} 2> {log} &&
+            awk '{{sum+=$3}} END {{ print sum/NR }}' {output.tmp} | awk -v min={params.minDP} -v max={params.maxDP} \
+            '{{ printf "%.0f %.0f %.0f", $1, $1*min, $1*max }}' > {output.dp} 2>> {log}
+```
+Summarize all stats and qualimap results from all BAM files:
+```
+multiqc -f {params.indir} -o {params.outdir}
+```
 
 
 
