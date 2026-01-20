@@ -134,7 +134,7 @@ multiqc -f {params.indir} -o {params.outdir}
 ### Genotyping
 Variant calling and sorting VCF
 
-Call variants in samples (each sample on its own). Minimum mapping quality for a read to be considered: 30. Minimum base quality for a base to be considered: 30. -B: Disabled probabilistic realignment for the computation of base alignment quality (BAQ). BAQ is the Phred-scaled probability of a read base being misaligned. Applying this option greatly helps to reduce false SNPs caused by misalignment:
+Call variants in samples (each sample on its own). Minimum mapping quality for a read to be considered: 30. Minimum base quality for a base to be considered: 30. -B: Disabled probabilistic realignment for the computation of base alignment quality (BAQ). BAQ is the Phred-scaled probability of a read base being misaligned. Applying this option greatly helps to reduce false SNPs caused by misalignment. By default, duplicates and secondary alignments are ignored:
 ```
 bcftools mpileup -Ou -Q 30 -q 30 -B -f {input.ref} {input.bam} | bcftools call -c -M -O b --threads {threads} -o {output.bcf}
 ```
