@@ -35,7 +35,7 @@ bedtools subtract -a {input.ref_bed} -b {input.sorted_rep_bed} > {output.no_rep_
 ```
 
 ### 1. fastq processing
-Adapter removal and read merging
+#### Adapter removal and quality trimming
 
 Run fastqc on all samples:
 ```
@@ -45,11 +45,52 @@ Summarize all fastqc results for all samples:
 ```
 multiqc -f {params.indir} -o {params.outdir}
 ```
-Remove adapters from modern samples and quality trim (phred 15), NextSeq and NovaSeq samples are automatically detected and poly-G tails are removed, Minimum read length specified in config file (30bp):
+Remove adapters from samples and quality trim (phred 15), NextSeq and NovaSeq samples are automatically detected and poly-G tails are removed, Minimum read length specified in config file (30bp):
 ```
 fastp -i {input.R1} -I {input.R2} -p -c -o {output.R1_trimmed} -O {output.R2_trimmed} \
         -h {output.html} -j {output.json} -R '{params.report}' -w {threads} -l {params.readlength}
 ```
+Run fastqc on all samples after adapter trimming:
+```
+fastqc -o {params.dir} -t {threads} --extract {input}
+```
+Summarize all fastqc results for all trimmed samples:
+```
+multiqc -f {params.indir} -o {params.outdir}
+```
+
+### 1. mapping
+#### Mapping to reference genome
+
+Generate read group file:
+```
+FULLSAMPLENAME = "{}_{}_{}".format(wildcards.sample, wildcards.index, wildcards.lane)
+        shell("""
+            echo '@RG\\tID:{ID}\\tSM:{SM}\\tPL:{PL}\\tLB:{LB}' > {{output.rg}} 2> {{log}}
+            """.format(FULLSAMPLENAME=FULLSAMPLENAME, **mod_rg_dict[FULLSAMPLENAME]))
+```
+
+Map trimmed reads from samples to reference using BWA mem for long Illumina reads, Shorter split hits are marked as secondary for Picard:
+```
+bwa mem -M -t {threads} -R $(cat {input.rg}) {input.ref} {input.fastq_mod_R1} {input.fastq_mod_R2} | \
+        samtools sort -@ {threads} - > {output.bam} 
+```
+Index sorted BAMs:
+```
+samtools index {input.bam} {output.index}
+```
+Basic and detailed statistics on mapping output:
+```
+samtools flagstat {input.bam} > {output.stats}
+qualimap bamqc -bam {input.bam} --java-mem-size=${{mem}}G -nt {threads} -outdir {params.outdir} -outformat html
+```
+Summarize all stats results from all modern bam files after mapping:
+```
+multiqc -f {params.indir} -o {params.outdir}
+```
+
+
+
 
 
 
