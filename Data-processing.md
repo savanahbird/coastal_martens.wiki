@@ -120,7 +120,7 @@ samtools flagstat {input.bam} > {output.stats}
 fastqc -o {params.dir} -t {threads} --extract {input.bam}
 qualimap bamqc -bam {input.bam} --java-mem-size=${{mem}}G -nt {threads} -outdir {params.outdir} -outformat html
 ```
-Get average genome-wide depth per BAM file, excluding repeats and filtering for high quality. Will be used to filter out sites outside the estimated depth thresholds. samtools depth to get depth per site, piped into awk to get average across all sites, piped into awk to calculate 0.5-times the average and 2-times the average depth (rounded to integer). Include sites with missing data/zero coverage:
+Get average genome-wide depth per BAM file, excluding repeats and filtering for high quality. Will be used to filter out sites outside the estimated depth thresholds. samtools depth to get depth per site, piped into awk to get average across all sites, piped into awk to calculate 0.333-times the average and 2-times the average depth (rounded to integer). Include sites with missing data/zero coverage:
 ```
 samtools depth -a -Q 30 -q 30 -b {input.no_rep_bed} {input.bam} > {output.tmp} &&
             awk '{{sum+=$3}} END {{ print sum/NR }}' {output.tmp} | awk -v min={params.minDP} -v max={params.maxDP} \
