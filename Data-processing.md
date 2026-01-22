@@ -189,3 +189,49 @@ bcftools index -o {output.index} {input.bcf}
 bcftools stats {input.bcf} > {output.stats}
 multiqc -f {params.indir} -o {params.outdir}
 ```
+
+### 9. Merge VCFs
+Merge VCF files and filter for biallelic sites, missingness and sex-chromosomal contigs/scaffolds
+
+Merge all samples into one VCF file, containing only SNPs:
+```
+bcftools merge -m snps -O b -o {output.merged} {input.bcf}
+```
+Index, get stats, and collect all stats files:
+```
+bcftools index -o {output.index} {input.bcf}
+bcftools stats {input.bcf} > {output.stats}
+multiqc -f {params.indir} -o {params.outdir}
+```
+Filter for biallelic SNPs and index:
+```
+bcftools view -m2 -M2 -v snps -Ob -o {output.bcf} {input.bcf} &&
+bcftools index -f {output.bcf}
+```
+Get stats and collect all stats files:
+```
+bcftools stats {input.bcf} > {output.stats}
+multiqc -f {params.indir} -o {params.outdir}
+```
+Filter for genotyping missingness (20% missingness allowed) and index:
+```
+bcftools view -i 'F_MISSING < {params.fmiss}' -Oz -o {output.vcf} {input.bcf} &&
+bcftools index -f {output.vcf}
+```
+Remove sex chromosomes and index:
+```
+bcftools view {input.bcf} \
+        -t ^{params.exclude} \
+        -O z -o {output.vcf}
+
+bcftools index -f {output.vcf}
+```
+Convert the VCF file after removal of missing data (and optionally sex chromosomes) to BED file containing the remaining sites:
+```
+gzip -cd {input.vcf} | grep -v "^#" | awk -F'\t' '{{print $1, $2-1, $2}}' OFS='\t' > {output.bed}
+```
+Get stats and collect all stats files from merged VCF files filtered for missing data:
+```
+multiqc -f {params.indir} -o {params.outdir}
+```
+
