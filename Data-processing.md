@@ -1,7 +1,7 @@
 Using the GenErode pipeline: https://github.com/NBISweden/GenErode \
 Using GenErode rules numbering
 
-### 0.2 Repeat identification
+### 0.2. Repeat identification
 Repeat prediction and repeat masking of the reference genome
 
 Build repeat database:
@@ -34,7 +34,7 @@ Make a NO repeats BED:
 bedtools subtract -a {input.ref_bed} -b {input.sorted_rep_bed} > {output.no_rep_bed}
 ```
 
-### 1. fastq processing
+### 1. FASTQ processing
 Adapter removal and quality trimming
 
 Run fastqc on all samples:
@@ -59,7 +59,7 @@ Summarize all fastqc results for all trimmed samples:
 multiqc -f {params.indir} -o {params.outdir}
 ```
 
-### 2. mapping
+### 2. Mapping
 Mapping to reference genome
 
 Generate read group file:
@@ -89,7 +89,7 @@ Summarize all stats results from all bam files after mapping:
 multiqc -f {params.indir} -o {params.outdir}
 ```
 
-### 3.1 BAM file processing
+### 3.1. BAM file processing
 Merge samples from different lanes per PCR/index, mark duplicates, merge bam files per sample, realign indels, calculate depth
 
 Note: BAM files already sorted at this point, and no need to merge because each sample just had 1 sequencing lane.
@@ -138,6 +138,43 @@ Call variants in samples (each sample on its own). Minimum mapping quality for a
 ```
 bcftools mpileup -Ou -Q 30 -q 30 -B -f {input.ref} {input.bam} | bcftools call -c -M -O b --threads {threads} -o {output.bcf}
 ```
+Sort and index VCFs:
+```
+bcftools sort -O b -o {output.sort} {input.bcf}
+bcftools index -o {output.index} {input.sort}
+```
+Summary stats of VCF files:
+```
+bcftools stats {input.sort} > {output.stats}
+```
+Collect all stats files from sorted VCF files:
+```
+multiqc -f {params.indir} -o {params.outdir}
+```
 
 Output of this step goes to mlRho
+
+### 8.2. VCF filtering
+Quality filtering and repeat filtering of VCF files per sample
+
+Remove SNPs within 5 bp of an indel:
+```
+bcftools filter -g 5 -O b --threads {threads} -o {output.snps} {input.bcf}
+```
+Remove indels, genotypes of genotype quality < 30 and keep only sites within depth thresholds that were determined from bam files earlier in the pipeline (minDP has a hard cutoff of 3):
+```
+bcftools filter -i "(DP4[0]+DP4[1]+DP4[2]+DP4[3])>$minDP & (DP4[0]+DP4[1]+DP4[2]+DP4[3])<$maxDP & QUAL>=30 & INDEL=0" -O b \
+ --threads {threads} -o {output.filtered} {input.bcf}
+```
+Remove heterozygote sites with allelic imbalance from the VCF files that could be due to contamination, sequencing or mapping errors. For example, sites where 9 reads support the reference allele and one read the alternative allele:
+```
+bcftools view -e 'GT="0/1" & (DP4[2]+DP4[3])/(DP4[0]+DP4[1]+DP4[2]+DP4[3]) < 0.2' {input.bcf} | \
+bcftools view -e 'GT="0/1" & (DP4[2]+DP4[3])/(DP4[0]+DP4[1]+DP4[2]+DP4[3]) > 0.8' -Ob > {output.filtered}
+```
+Index, get stats, and collect all stats files:
+```
+bcftools index -o {output.index} {input.bcf}
+bcftools stats {input.bcf} > {output.stats}
+multiqc -f {params.indir} -o {params.outdir}
+```
 
