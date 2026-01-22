@@ -139,4 +139,5 @@ Call variants in samples (each sample on its own). Minimum mapping quality for a
 bcftools mpileup -Ou -Q 30 -q 30 -B -f {input.ref} {input.bam} | bcftools call -c -M -O b --threads {threads} -o {output.bcf}
 ```
 
+Output of this step goes to mlRho
 
