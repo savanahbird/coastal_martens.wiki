@@ -9,5 +9,4 @@ Format the pro file and run mlRho, autosomes only, repeats masked:
 ```
 formatPro -c $minDP -n {params.db} {input.pro} &&
 mlRho -M 0 -I -n {params.db} > {output.mlRho}
-```
-
+````
