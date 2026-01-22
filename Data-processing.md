@@ -177,4 +177,15 @@ bcftools index -o {output.index} {input.bcf}
 bcftools stats {input.bcf} > {output.stats}
 multiqc -f {params.indir} -o {params.outdir}
 ```
-
+Convert bcf format to vcf.gz for removal of sites, remove repeat regions from VCF files, then convert back:
+```
+bcftools convert -O z -o {output.vcf} {input.bcf}
+bedtools intersect -a {input.vcf} -b {input.bed} -header -sorted -g {input.genomefile} | bgzip -c > {output.filtered}
+bcftools convert -O b -o {output.bcf} {input.filtered}
+```
+Index, get stats, and collect all stats files of repeat masked VCFs:
+```
+bcftools index -o {output.index} {input.bcf}
+bcftools stats {input.bcf} > {output.stats}
+multiqc -f {params.indir} -o {params.outdir}
+```
