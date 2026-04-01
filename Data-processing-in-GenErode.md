@@ -86,6 +86,47 @@ Summarize all stats and qualimap results from all BAM files:
 multiqc -f {params.indir} -o {params.outdir}
 ```
 
+### 3.3. BAM file subsampling
+Subsample BAM files to a common depth. I'm doing this just for the publicly available WGS samples from Colella et al 2021, as they have higher coverage than our samples. Our samples have 19X depth on average, so I'm subsampling the Colella et al samples to 19X.
+
+Remove unmapped reads before subsampling. Keep only reads with mapping quality > 30:
+```
+samtools view -h -b -F 4 -q 30 -@ {threads} -o {output.filtered} {input.bam}
+```
+
+Subsample bam files to target depth per sample:
+```
+depth=`head -n 1 {input.dp} | cut -d' ' -f 1`
+frac=`awk -v s={params.DP} -v d=$depth "BEGIN {{print s/d}}"`
+if [ `awk 'BEGIN {{print ('$frac' <= 1.0)}}'` = 1 ] # awk will return 1 if the statement is true, and 0 if it is false
+then
+    samtools view -h -b -s $frac -@ {threads} -o {output.subsam} {input.bam} 2> {log}
+else
+    echo "!!!\nWarning [genome erosion workflow]: The sample {input.bam} has a lower average depth than the target depth for subsampling. \
+    Remove the sample from the subsampling list in the config file or choose a lower target depth.\n!!!" >> {log}
+fi
+```
+
+Index and get stats:
+```
+samtools index {input.bam} {output.index}
+samtools flagstat {input.bam} > {output.stats}
+```
+
+Calculate average depth of subsampled BAMs:
+```
+samtools depth -a -Q 30 -q 30 -b {input.no_rep_bed} {input.bam} > {output.tmp} 2> {log} &&
+awk '{{sum+=$3}} END {{ print sum/NR }}' {output.tmp} | awk -v min={params.minDP} -v max={params.maxDP} \
+'{{ printf "%.2f %.2f %.2f", $1, $1*min, $1*max }}' > {output.dp}
+```
+
+Get detailed stats and summarize:
+```
+qualimap bamqc -bam {input.bam} --java-mem-size=${{mem}}G -nt {threads} -outdir {params.outdir} -outformat html
+multiqc -f {params.indir} -o {params.outdir}
+```
+
+
 ### 4. Genotyping
 Variant calling and sorting VCF
 
