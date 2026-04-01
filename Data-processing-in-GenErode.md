@@ -1,48 +1,12 @@
 Using the GenErode pipeline: https://github.com/NBISweden/GenErode \
 Using GenErode rules numbering
 
-### 0.2. Repeat identification
-Repeat prediction and repeat masking of the reference genome
-
-Build repeat database:
-```
-BuildDatabase -engine ncbi -name {params.name} {params.ref_upper} 
-```
-Run RepeatModeler:
-```
-RepeatModeler -engine ncbi -threads {threads} -database {params.name} -quick
-```
-Run RepeatMasker:
-```
-RepeatMasker -pa {threads} -xsmall -gccalc -dir ./ -lib {params.repmo} {params.ref_upper}
-```
-Generate a BED file from repeatmasker out file:
-```
-with open(input.rep_out, "r") as f, open(output.rep_bed, "w") as b:
-            for line in f:
-                edited = line.strip().split()
-                if len(edited) > 6 and edited[0].isdigit():
-                    start = str(int(edited[5]) - 1)
-                    b.write(edited[4] + "\t" + start + "\t" + edited[6] + "\n")
-```
-Sort BED file:
-```
-bedtools sort -g {input.genomefile} -i {input.rep_bed} > {output.sorted_rep_bed}
-```
-Make a NO repeats BED:
-```
-bedtools subtract -a {input.ref_bed} -b {input.sorted_rep_bed} > {output.no_rep_bed}
-```
-
 ### 1. FASTQ processing
 Adapter removal and quality trimming
 
-Run fastqc on all samples:
+Run fastqc on all samples and summarize:
 ```
 fastqc -o {params.dir} -t {threads} --extract {input.fastq}
-```
-Summarize all fastqc results for all samples:
-```
 multiqc -f {params.indir} -o {params.outdir}
 ```
 Remove adapters from samples and quality trim (phred 15). NextSeq and NovaSeq samples are automatically detected and poly-G tails are removed. Minimum read length specified in config file (30bp):
@@ -50,12 +14,9 @@ Remove adapters from samples and quality trim (phred 15). NextSeq and NovaSeq sa
 fastp -i {input.R1} -I {input.R2} -p -c -o {output.R1_trimmed} -O {output.R2_trimmed} \
         -h {output.html} -j {output.json} -R '{params.report}' -w {threads} -l {params.readlength}
 ```
-Run fastqc on all samples after adapter trimming:
+Run fastqc on all samples and summarize:
 ```
 fastqc -o {params.dir} -t {threads} --extract {input}
-```
-Summarize all fastqc results for all trimmed samples:
-```
 multiqc -f {params.indir} -o {params.outdir}
 ```
 
@@ -70,22 +31,16 @@ FULLSAMPLENAME = "{}_{}_{}".format(wildcards.sample, wildcards.index, wildcards.
             """.format(FULLSAMPLENAME=FULLSAMPLENAME, **mod_rg_dict[FULLSAMPLENAME]))
 ```
 
-Map trimmed reads from samples to reference using BWA mem for long Illumina reads. Shorter split hits are marked as secondary for Picard. Sort BAM file:
+Map trimmed reads from samples to reference using BWA mem for long Illumina reads. Shorter split hits are marked as secondary for Picard. Sort and index BAM file:
 ```
 bwa mem -M -t {threads} -R $(cat {input.rg}) {input.ref} {input.fastq_mod_R1} {input.fastq_mod_R2} | \
         samtools sort -@ {threads} - > {output.bam} 
-```
-Index sorted BAMs:
-```
 samtools index {input.bam} {output.index}
 ```
-Basic and detailed statistics on mapping output:
+Basic and detailed statistics on mapping output, and summarize:
 ```
 samtools flagstat {input.bam} > {output.stats}
 qualimap bamqc -bam {input.bam} --java-mem-size=${{mem}}G -nt {threads} -outdir {params.outdir} -outformat html
-```
-Summarize all stats results from all bam files after mapping:
-```
 multiqc -f {params.indir} -o {params.outdir}
 ```
 
@@ -120,11 +75,11 @@ samtools flagstat {input.bam} > {output.stats}
 fastqc -o {params.dir} -t {threads} --extract {input.bam}
 qualimap bamqc -bam {input.bam} --java-mem-size=${{mem}}G -nt {threads} -outdir {params.outdir} -outformat html
 ```
-Get average genome-wide depth per BAM file, excluding repeats and filtering for high quality. Will be used to filter out sites outside the estimated depth thresholds. samtools depth to get depth per site, piped into awk to get average across all sites, piped into awk to calculate 0.333-times the average and 2-times the average depth (rounded to integer). Include sites with missing data/zero coverage:
+Get average genome-wide depth per BAM file, excluding sex chromosomes and filtering for high quality. samtools depth to get depth per site, piped into awk to get average across all sites. Include sites with missing data/zero coverage:
 ```
-samtools depth -a -Q 30 -q 30 -b {input.no_rep_bed} {input.bam} > {output.tmp} &&
+samtools depth -a -Q 30 -q 30 -b {input.autos_bed} {input.bam} > {output.tmp} &&
             awk '{{sum+=$3}} END {{ print sum/NR }}' {output.tmp} | awk -v min={params.minDP} -v max={params.maxDP} \
-            '{{ printf "%.0f %.0f %.0f", $1, $1*min, $1*max }}' > {output.dp} 
+            '{{ printf "%.2f %.2f %.2f", $1, $1*min, $1*max }}' > {output.dp} 
 ```
 Summarize all stats and qualimap results from all BAM files:
 ```
@@ -143,16 +98,11 @@ Sort and index VCFs:
 bcftools sort -O b -o {output.sort} {input.bcf}
 bcftools index -o {output.index} {input.sort}
 ```
-Summary stats of VCF files:
+Summary stats of VCF files, and summarize:
 ```
 bcftools stats {input.sort} > {output.stats}
-```
-Collect all stats files from sorted VCF files:
-```
 multiqc -f {params.indir} -o {params.outdir}
 ```
-
-Output of this step goes to mlRho
 
 ### 8.2. VCF filtering
 Quality filtering and repeat filtering of VCF files per sample
