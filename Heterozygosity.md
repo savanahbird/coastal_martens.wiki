@@ -1,5 +1,5 @@
-### Genome-wide heterozygosity with mlRho
+### Genome-wide het with mlRho
 
-### non-ROH heterozygosity with mlRho
+### non-ROH het with mlRho
 
-### Genome-wide heterozygosity with 100kb windows approach
+### Genome-wide het with 1Mb windows approach
